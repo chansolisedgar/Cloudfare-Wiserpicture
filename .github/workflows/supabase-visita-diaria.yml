@@ -1,0 +1,38 @@
+# Visita diaria a la base de datos de Supabase.
+# El plan Free pausa el proyecto tras unos 7 dias sin actividad y el login deja de funcionar.
+# Si la visita falla, GitHub avisa por correo.
+name: Visita diaria a Supabase
+
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  visita:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Consultar la base de datos
+        env:
+          URL: https://qwcagdlslkxrzqngystj.supabase.co/rest/v1/workbook_progress?select=field_id&limit=1
+          # Llave publica (anon), la misma que ya usa js/supabase-auth.js
+          KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3Y2FnZGxzbGt4cnpxbmd5c3RqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3OTkyNDMsImV4cCI6MjA5NDM3NTI0M30.rI6-hkEDvs9m_TJDVAc3eaPygo_1GRNUVyg9QbTvNJc
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -m 30 -o /dev/null -w '%{http_code}' -H "apikey: $KEY" -H "Authorization: Bearer $KEY" "$URL" || true)
+            echo "Intento $i: $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::Supabase no responde. Revisa si el proyecto esta en pausa en supabase.com/dashboard"
+          exit 1
+
+      # GitHub apaga las tareas programadas de un repositorio publico tras 60 dias sin cambios.
+      - name: Mantener activa esta tarea
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/supabase-visita-diaria.yml/enable"
